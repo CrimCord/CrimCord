@@ -205,18 +205,7 @@ function EquicordSettings() {
                 >
                     <DonateButtonComponent donated={true} />
                 </SpecialCard>
-            ) : (
-                <SpecialCard
-                    className="vc-special-card-dark"
-                    title="Support the Project"
-                    description="Please consider supporting the development of Equicord by donating!"
-                    cardImage={donateImage}
-                    backgroundImage={DONOR_BACKGROUND_IMAGE}
-                    backgroundColor="#232428"
-                >
-                    <DonateButtonComponent />
-                </SpecialCard>
-            )}
+            ) : null}
             {isAnyPluginDev(user?.id) && (
                 <SpecialCard
                     title="Contributions"
