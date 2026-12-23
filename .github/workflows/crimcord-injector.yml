@@ -2,8 +2,6 @@ name: Build CrimCord Desktop Injector
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 jobs:
   build-injector:
@@ -25,7 +23,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build Equicord / CrimCord desktop bundle
-        run: pnpm build
+        run: pnpm build --standalone
 
       - name: Pack app.asar stub
         run: |
@@ -55,7 +53,7 @@ jobs:
           npx --yes @electron/asar pack injector-out/stub-src injector-out/app.asar
           rm -rf injector-out/stub-src
           mkdir -p injector-out/crimcord
-          cp -r dist/* injector-out/crimcord/
+          cp -r dist/desktop/* injector-out/crimcord/
 
       - name: Upload injector artifact
         uses: actions/upload-artifact@v4
