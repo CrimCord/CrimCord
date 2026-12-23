@@ -27,9 +27,31 @@ jobs:
       - name: Build desktop bundle
         run: pnpm build
 
+      - name: Verify CrimCordBadges is in build output
+        run: |
+          if [ ! -d "dist" ]; then
+            echo "dist/ directory not found"
+            exit 1
+          fi
+          grep -rn "CrimCordBadges" dist/ || {
+            echo "CrimCordBadges was not found in dist/"
+            exit 1
+          }
+
+      - name: Stage desktop folder if missing
+        run: |
+          if [ -d "dist/desktop" ]; then
+            cp -r dist/desktop desktop
+          elif [ -f "dist/renderer.js" ]; then
+            mkdir -p desktop
+            cp -r dist/* desktop/
+          fi
+
       - name: Upload desktop artifact
         uses: actions/upload-artifact@v4
         with:
           name: crimcord-desktop-dist
-          path: dist/
+          path: |
+            dist/
+            desktop/
           if-no-files-found: error
