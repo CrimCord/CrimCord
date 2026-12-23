@@ -1,0 +1,65 @@
+name: Build CrimCord Desktop Injector
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-injector:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Equicord / CrimCord desktop bundle
+        run: pnpm build
+
+      - name: Pack app.asar stub
+        run: |
+          mkdir -p injector-out/stub-src
+          cat <<'EOF' > injector-out/stub-src/package.json
+          {
+            "name": "crimcord-stub",
+            "main": "index.js"
+          }
+          EOF
+          cat <<'EOF' > injector-out/stub-src/index.js
+          const path = require("path");
+          const Module = require("module");
+
+          const resourcesDir = __dirname;
+          const originalApp = path.join(resourcesDir, "_app.asar");
+          const forkEntry = path.join(resourcesDir, "crimcord", "patcher.js");
+
+          try {
+            require(forkEntry);
+          } catch (err) {
+            console.error("[CrimCord] failed to load patcher, falling back:", err);
+          }
+
+          Module._load(originalApp, module, true);
+          EOF
+          npx --yes @electron/asar pack injector-out/stub-src injector-out/app.asar
+          rm -rf injector-out/stub-src
+          mkdir -p injector-out/crimcord
+          cp -r dist/* injector-out/crimcord/
+
+      - name: Upload injector artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crimcord-desktop-injector
+          path: injector-out/
+          if-no-files-found: error
