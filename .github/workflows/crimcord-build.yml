@@ -1,27 +1,35 @@
-name: Build CrimCord
+name: Build CrimCord Desktop
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
 
 jobs:
-  build:
+  build-desktop:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: "22"
+          cache: "pnpm"
 
-      - run: pnpm install --no-frozen-lockfile
-      - run: pnpm build
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - uses: actions/upload-artifact@v4
+      - name: Build desktop bundle
+        run: pnpm build
+
+      - name: Upload desktop artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: crimcord-dist
+          name: crimcord-desktop-dist
           path: dist/
+          if-no-files-found: error
