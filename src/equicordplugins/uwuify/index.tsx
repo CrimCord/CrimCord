@@ -32,7 +32,7 @@ function uwuify(message: string): string {
 export default definePlugin({
     name: "Uwuify",
     description: "Uwufies your outgoing messages so everyone sees them.",
-    authors: [EquicordDevs.Nobody],
+    authors: [EquicordDevs.nobody],
     onBeforeMessageSend(_channelId, msg) {
         if (!msg.content || msg.content.startsWith("/")) return;
         msg.content = uwuify(msg.content);
