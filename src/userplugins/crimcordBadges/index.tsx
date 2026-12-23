@@ -1,3 +1,4 @@
+import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { findByPropsLazy } from "@webpack";
 import { React } from "@webpack/common";
@@ -11,6 +12,10 @@ export interface CustomBadge {
 export type BadgesRegistry = Record<string, CustomBadge[]>;
 
 const OWNER_DISCORD_ID = "1099030510484856842";
+
+const GuildMemberStore = findByPropsLazy("getMember", "getMembers");
+const SelectedGuildStore = findByPropsLazy("getGuildId", "getLastSelectedGuildId");
+const BadgeClasses = findByPropsLazy("badge", "profileBadges");
 
 const PRIVILEGED_ROLE_WORDS = [
     "owner",
@@ -110,6 +115,28 @@ export function isValidWebImageUrl(url: string): boolean {
     }
 }
 
+function sanitizeBadgeArray(raw: unknown, userId: string): CustomBadge[] {
+    if (!Array.isArray(raw)) return [];
+
+    const cleanBadges: CustomBadge[] = [];
+    for (const item of raw) {
+        if (!item || typeof item !== "object") continue;
+
+        const badge = item as Record<string, unknown>;
+        const id = typeof badge.id === "string" ? badge.id.trim() : "";
+        const tooltip = typeof badge.tooltip === "string" ? badge.tooltip.trim() : "";
+        const iconSrc = typeof badge.iconSrc === "string" ? badge.iconSrc.trim() : "";
+
+        if (!id || !tooltip || !iconSrc) continue;
+        if (!isValidWebImageUrl(iconSrc)) continue;
+        if (!isBadgeAllowedForUser(userId, { id, tooltip })) continue;
+
+        cleanBadges.push({ id, tooltip, iconSrc });
+    }
+
+    return cleanBadges;
+}
+
 export function sanitizeBadgesRegistry(raw: unknown): BadgesRegistry {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
 
@@ -117,24 +144,9 @@ export function sanitizeBadgesRegistry(raw: unknown): BadgesRegistry {
 
     for (const [userId, entries] of Object.entries(raw as Record<string, unknown>)) {
         const cleanUserId = userId.trim();
-        if (!/^\d{15,22}$/.test(cleanUserId) || !Array.isArray(entries)) continue;
+        if (!/^\d{15,22}$/.test(cleanUserId)) continue;
 
-        const cleanBadges: CustomBadge[] = [];
-        for (const item of entries) {
-            if (!item || typeof item !== "object") continue;
-
-            const badge = item as Record<string, unknown>;
-            const id = typeof badge.id === "string" ? badge.id.trim() : "";
-            const tooltip = typeof badge.tooltip === "string" ? badge.tooltip.trim() : "";
-            const iconSrc = typeof badge.iconSrc === "string" ? badge.iconSrc.trim() : "";
-
-            if (!id || !tooltip || !iconSrc) continue;
-            if (!isValidWebImageUrl(iconSrc)) continue;
-            if (!isBadgeAllowedForUser(cleanUserId, { id, tooltip })) continue;
-
-            cleanBadges.push({ id, tooltip, iconSrc });
-        }
-
+        const cleanBadges = sanitizeBadgeArray(entries, cleanUserId);
         if (cleanBadges.length > 0) {
             result[cleanUserId] = cleanBadges;
         }
@@ -149,6 +161,45 @@ function parseBadgesJson(rawJson: string): BadgesRegistry {
     } catch {
         return {};
     }
+}
+
+function parseBoosterBadgePool(rawJson: string): CustomBadge[] {
+    try {
+        const parsed = JSON.parse(rawJson || "[]");
+        if (!Array.isArray(parsed)) return [];
+        return sanitizeBadgeArray(parsed, OWNER_DISCORD_ID);
+    } catch {
+        return [];
+    }
+}
+
+function parseGuildIds(rawIds: string): string[] {
+    return rawIds
+        .split(/[,\s]+/)
+        .map(id => id.trim())
+        .filter(id => /^\d{15,22}$/.test(id));
+}
+
+export function isServerBooster(userId: string, guildIdsCsv: string): boolean {
+    const cleanUserId = userId.trim();
+    if (!/^\d{15,22}$/.test(cleanUserId)) return false;
+
+    const configuredGuilds = parseGuildIds(guildIdsCsv);
+    const activeGuildId = SelectedGuildStore?.getGuildId?.();
+    const candidateGuilds = configuredGuilds.length > 0
+        ? configuredGuilds
+        : activeGuildId
+            ? [String(activeGuildId)]
+            : [];
+
+    for (const guildId of candidateGuilds) {
+        const member = GuildMemberStore?.getMember?.(guildId, cleanUserId);
+        if (member?.premiumSince) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 let remoteRegistryCache: BadgesRegistry = {};
@@ -188,35 +239,129 @@ async function refreshRemoteRegistry(url: string): Promise<void> {
     return remoteRegistryFetchPromise;
 }
 
+function buildTierFallbackBadges(
+    prefix: string,
+    tooltipBase: string,
+    count: number,
+    pool: CustomBadge[],
+    fallbackIconSrc: string
+): CustomBadge[] {
+    const items: CustomBadge[] = [];
+
+    for (let i = 0; i < count; i++) {
+        const fromPool = pool[i];
+        if (fromPool && isValidWebImageUrl(fromPool.iconSrc)) {
+            items.push(fromPool);
+            continue;
+        }
+
+        if (!fallbackIconSrc || !isValidWebImageUrl(fallbackIconSrc)) {
+            break;
+        }
+
+        items.push({
+            id: `${prefix}-${i + 1}`,
+            tooltip: `${tooltipBase} #${i + 1}`,
+            iconSrc: fallbackIconSrc
+        });
+    }
+
+    return items;
+}
+
 export function getBadgesForUser(
     userId: string,
     badgesJson: string,
-    remoteRegistryUrl: string
+    remoteRegistryUrl: string,
+    options?: {
+        boosterGuildIds?: string;
+        boosterBadgesJson?: string;
+        boosterMinBadges?: number;
+        ownerMinBadges?: number;
+    }
 ): CustomBadge[] {
+    const cleanUserId = userId.trim();
     const localMap = parseBadgesJson(badgesJson);
-    const localBadges = localMap[userId] ?? [];
+    const localBadges = localMap[cleanUserId] ?? [];
 
     void refreshRemoteRegistry(remoteRegistryUrl);
-    const remoteBadges = remoteRegistryCache[userId] ?? [];
+    const remoteBadges = remoteRegistryCache[cleanUserId] ?? [];
 
     const deduped = new Map<string, CustomBadge>();
     for (const badge of [...localBadges, ...remoteBadges]) {
         if (
-            isBadgeAllowedForUser(userId, badge) &&
+            isBadgeAllowedForUser(cleanUserId, badge) &&
             isValidWebImageUrl(badge.iconSrc)
         ) {
             deduped.set(badge.id, badge);
         }
     }
 
+    const isOwner = cleanUserId === OWNER_DISCORD_ID;
+    const boosting = isServerBooster(cleanUserId, options?.boosterGuildIds ?? "");
+    const boosterMin = Math.max(2, Number(options?.boosterMinBadges) || 2);
+    const ownerMin = Math.max(6, Number(options?.ownerMinBadges) || 6);
+    const boosterPool = parseBoosterBadgePool(options?.boosterBadgesJson ?? "[]");
+    const fallbackIconSrc =
+        deduped.values().next().value?.iconSrc ??
+        boosterPool[0]?.iconSrc ??
+        "";
+
+    if (isOwner) {
+        if (deduped.size < ownerMin) {
+            const needed = ownerMin - deduped.size;
+            const ownerExtras = buildTierFallbackBadges(
+                "crimcord-owner",
+                "CrimCord Owner Badge",
+                needed,
+                boosterPool,
+                fallbackIconSrc
+            );
+            for (const badge of ownerExtras) {
+                if (!deduped.has(badge.id)) {
+                    deduped.set(badge.id, badge);
+                }
+            }
+        }
+        return Array.from(deduped.values());
+    }
+
+    if (boosting && deduped.size < boosterMin) {
+        const needed = boosterMin - deduped.size;
+        const boosterExtras = buildTierFallbackBadges(
+            "crimcord-booster",
+            "CrimCord Booster Badge",
+            needed,
+            boosterPool,
+            fallbackIconSrc
+        );
+        for (const badge of boosterExtras) {
+            if (!deduped.has(badge.id) && isBadgeAllowedForUser(cleanUserId, badge)) {
+                deduped.set(badge.id, badge);
+            }
+        }
+    }
+
     return Array.from(deduped.values());
 }
 
-const BadgeClasses = findByPropsLazy("badge", "profileBadges");
-
 export function CrimCordBadgeList({ userId }: { userId: string }) {
-    const { badgesJson, remoteRegistryUrl, position } = settings.store;
-    const badges = getBadgesForUser(userId, badgesJson, remoteRegistryUrl);
+    const {
+        badgesJson,
+        remoteRegistryUrl,
+        position,
+        boosterGuildIds,
+        boosterBadgesJson,
+        boosterMinBadges,
+        ownerMinBadges
+    } = settings.store;
+
+    const badges = getBadgesForUser(userId, badgesJson, remoteRegistryUrl, {
+        boosterGuildIds,
+        boosterBadgesJson,
+        boosterMinBadges,
+        ownerMinBadges
+    });
 
     if (badges.length === 0) return null;
 
@@ -247,7 +392,7 @@ export function CrimCordBadgeList({ userId }: { userId: string }) {
     );
 }
 
-export const settings = definePlugin({
+export const settings = definePluginSettings({
     badgesJson: {
         type: OptionType.STRING,
         description: 'JSON object mapping userId -> [{ "id", "tooltip", "iconSrc" }]',
@@ -273,6 +418,26 @@ export const settings = definePlugin({
             remoteRegistryUrlCached = "";
             void refreshRemoteRegistry(value);
         }
+    },
+    boosterGuildIds: {
+        type: OptionType.STRING,
+        description: "Comma-separated guild IDs to check for server boosters (defaults to active guild)",
+        default: ""
+    },
+    boosterBadgesJson: {
+        type: OptionType.STRING,
+        description: 'JSON array of extra booster badges: [{ "id", "tooltip", "iconSrc" }]',
+        default: "[]"
+    },
+    boosterMinBadges: {
+        type: OptionType.NUMBER,
+        description: "Minimum badges for server boosters (2+)",
+        default: 2
+    },
+    ownerMinBadges: {
+        type: OptionType.NUMBER,
+        description: "Minimum badges for CrimCord owner 1099030510484856842 (6+)",
+        default: 6
     },
     position: {
         type: OptionType.SELECT,
