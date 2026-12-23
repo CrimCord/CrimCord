@@ -9,18 +9,18 @@ import { BoltIcon, GearIcon, PaintIcon, RestartIcon } from "@equicordplugins/com
 
 import { openSettingsPage } from "./openSettings";
 
-const SECTION = "Equicord";
+const SECTION = "CrimCord";
 
 export const equicordCommands: PaletteCommand[] = [
     {
         id: "equicord.settings",
-        title: "Open Equicord Settings",
+        title: "Open CrimCord Settings",
         section: SECTION,
         keywords: ["equicord", "vencord", "settings"],
         icon: GearIcon,
         actions: [{
             id: "run",
-            label: "Open Equicord Settings",
+            label: "Open CrimCord Settings",
             run: () => void openSettingsPage("equicord_main")
         }]
     },

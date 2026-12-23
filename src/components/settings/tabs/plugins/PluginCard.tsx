@@ -101,8 +101,8 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         {
             condition: isEquicordPlugin,
             src: "https://equicord.org/assets/favicon.png",
-            alt: "Equicord",
-            title: "Equicord Plugin"
+            alt: "CrimCord",
+            title: "CrimCord Plugin"
         },
         {
             condition: isVencordPlugin,

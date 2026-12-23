@@ -61,14 +61,14 @@ function createVencordMenuItems(): MenuItemConstructorOptions[] {
         { type: "separator" },
         {
             id: "equicord",
-            label: "Equicord",
+            label: "CrimCord",
             submenu: [
                 {
-                    label: "About Equicord",
+                    label: "About CrimCord",
                     click: () => openAboutWindow()
                 },
                 {
-                    label: "Update Equicord",
+                    label: "Update CrimCord",
                     visible: !IS_UPDATER_DISABLED,
                     async click(_item, window) {
                         if (isUpdating) return;
@@ -85,7 +85,7 @@ function createVencordMenuItems(): MenuItemConstructorOptions[] {
                                 return notify(window, "Update Failed", "Failed to apply the update for Equicord.");
                             }
 
-                            await notify(window, "Update Successful", "Now relaunching Equicord to apply the update.");
+                            await notify(window, "Update Successful", "Now relaunching CrimCord to apply the update.");
                             app.relaunch();
                             app.exit();
                         } catch (e) {

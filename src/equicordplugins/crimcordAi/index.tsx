@@ -30,7 +30,7 @@ const settings = definePluginSettings({
 export default definePlugin({
     name: "CrimCordAi",
     description: "Adds an /ai ask command powered by the Gemini API.",
-    authors: [EquicordDevs.Nobody],
+    authors: [EquicordDevs.nobody],
     settings,
     commands: [
         {

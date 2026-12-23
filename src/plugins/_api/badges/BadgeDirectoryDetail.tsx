@@ -112,10 +112,10 @@ function BadgeDirectoryDetailContent({
             <div className="vc-badge-directory-section vc-badge-directory-translator vc-badge-directory-dark">
                 <SpecialCard
                     className="vc-special-card-dark"
-                    subtitle={isSelf ? "Thank you for translating!" : "This user is an Equicord translator!"}
+                    subtitle={isSelf ? "Thank you for translating!" : "This user is an CrimCord translator!"}
                     description={isSelf
-                        ? "Awarded for helping expand Equicord's language support."
-                        : "Awarded to contributors who expand Equicord's language support by translating content for the community."}
+                        ? "Awarded for helping expand CrimCord's language support."
+                        : "Awarded to contributors who expand CrimCord's language support by translating content for the community."}
                     cardImage={TRANSLATOR_IMAGE}
                     backgroundImage={DONOR_BACKGROUND_IMAGE}
                     backgroundColor="#232428"
@@ -172,7 +172,7 @@ export function BadgeDirectoryDetail({
     const originalBadgeId = badge?.originalBadgeId ?? "";
     const iconUrl = badge?.simple_icon_url ?? "";
 
-    const isTranslator = badge?.name === "Equicord Translator";
+    const isTranslator = badge?.name === "CrimCord Translator";
     const isContributor = ["vencord_contributor_badge", "equicord_contributor_badge", "user_plugin_contributor_badge"].includes(originalBadgeId);
     const donorType = isTranslator ? undefined
         : iconUrl.startsWith("https://badge.equicord.org/badges/") ? "equicord"

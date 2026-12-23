@@ -135,7 +135,7 @@ async function runUpdateCheck() {
                 notifiedForUpdatesThisSession = true;
 
                 showNotice(
-                    "Equicord has been updated!",
+                    "CrimCord has been updated!",
                     "Restart",
                     relaunch
                 );
@@ -147,7 +147,7 @@ async function runUpdateCheck() {
         notifiedForUpdatesThisSession = true;
 
         showNotice(
-            "A new version of Equicord is available!",
+            "A new version of CrimCord is available!",
             "View Update",
             () => openSettingsTabModal(UpdaterTab!)
         );
