@@ -7,10 +7,11 @@
 import { ApplicationCommandInputType, ApplicationCommandOptionType, findOption, sendBotMessage } from "@api/Commands";
 import { definePluginSettings } from "@api/Settings";
 import { EquicordDevs } from "@utils/constants";
-import { Logger } from "@utils/Logger";
-import definePlugin, { OptionType } from "@utils/types";
+import definePlugin, { OptionType, PluginNative } from "@utils/types";
 
-const logger = new Logger("CrimCordAi");
+const Native = VencordNative.pluginHelpers.CrimCordAi as PluginNative<
+    typeof import("./native")
+>;
 
 const settings = definePluginSettings({
     apiKey: {
@@ -25,64 +26,6 @@ const settings = definePluginSettings({
         default: "gemini-helium",
     },
 });
-
-interface GeminiResponse {
-    candidates?: Array<{
-        content?: {
-            parts?: Array<{
-                text?: string;
-            }>;
-        };
-    }>;
-    error?: {
-        message?: string;
-    };
-}
-
-let activeController: AbortController | undefined;
-
-async function askGemini(prompt: string): Promise<string> {
-    const { apiKey, model } = settings.plain;
-    if (!apiKey.trim()) {
-        return "Add your Gemini API key in CrimCordAi plugin settings first.";
-    }
-
-    activeController?.abort();
-    activeController = new AbortController();
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim() || "gemini-helium")}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-
-    try {
-        const res = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: activeController.signal,
-            body: JSON.stringify({
-                systemInstruction: {
-                    parts: [{ text: "You are the built-in AI assistant inside CrimCord. Keep answers concise and helpful for Discord." }],
-                },
-                contents: [{ role: "user", parts: [{ text: prompt }] }],
-            }),
-        });
-
-        const data = (await res.json()) as GeminiResponse;
-
-        if (!res.ok) {
-            return data.error?.message ?? `Gemini API returned HTTP ${res.status}.`;
-        }
-
-        const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        return reply?.trim() || "Gemini returned an empty response.";
-    } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-            return "Request cancelled.";
-        }
-        logger.error("Failed to query Gemini API", err);
-        return "Could not reach the Gemini API. Check your key, model name, or CSP settings.";
-    } finally {
-        activeController = undefined;
-    }
-}
 
 export default definePlugin({
     name: "CrimCordAi",
@@ -119,14 +62,11 @@ export default definePlugin({
                     return;
                 }
 
-                const answer = await askGemini(prompt);
-                const content = answer.length > 1900 ? `${answer.slice(0, 1900)}...` : answer;
+                const { apiKey, model } = settings.plain;
+                const result = await Native.askGemini(apiKey, model, prompt);
+                const content = result.text.length > 1900 ? `${result.text.slice(0, 1900)}...` : result.text;
                 sendBotMessage(ctx.channel.id, { content });
             },
         },
     ],
-    stop() {
-        activeController?.abort();
-        activeController = undefined;
-    },
 });
