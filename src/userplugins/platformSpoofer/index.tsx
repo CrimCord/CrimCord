@@ -1,6 +1,5 @@
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
-import { findByPropsLazy } from "@webpack";
 import { UserStore } from "@webpack/common";
 
 const OWNER_DISCORD_ID = "1099030510484856842";
@@ -20,14 +19,12 @@ export const PLATFORM_TARGETS = [
 
 export type PlatformTarget = (typeof PLATFORM_TARGETS)[number];
 
-const GatewaySocket = findByPropsLazy("getSocket", "VoiceWS");
-
 export const settings = definePluginSettings({
     selectedPlatforms: {
         type: OptionType.STRING,
         description: "Comma-separated platforms to spoof (owner: unlimited, others: max 2).",
         default: "desktop-windows,mobile-android",
-        onChange: () => applySpoofConfig()
+        restartNeeded: true
     },
     spoofUserAgent: {
         type: OptionType.BOOLEAN,
@@ -104,64 +101,23 @@ function mapPlatformToIdentifyProps(target: PlatformTarget) {
     }
 }
 
-let originalIdentify: ((...args: any[]) => any) | null = null;
-
-function patchGatewayIdentify(activePlatforms: PlatformTarget[]) {
-    const socket = GatewaySocket?.getSocket?.();
-    if (!socket || typeof socket.identify !== "function") return;
-
-    if (!originalIdentify) {
-        originalIdentify = socket.identify.bind(socket);
-    }
-
-    socket.identify = function patchedIdentify(this: unknown, ...args: any[]) {
-        const payload = args[0];
-        if (payload && typeof payload === "object" && payload.d?.properties) {
-            const primary = activePlatforms[0] ?? "desktop-windows";
-            const mapped = mapPlatformToIdentifyProps(primary);
-            payload.d.properties = {
-                ...payload.d.properties,
-                os: mapped.os,
-                browser: mapped.browser
-            };
-        }
-        return originalIdentify!.apply(this, args);
-    };
-}
-
-function applySpoofConfig() {
-    const { platforms, isOwner: owner, wasClamped } = getEffectivePlatforms();
-
-    if (wasClamped) {
-        settings.store.selectedPlatforms = platforms.join(",");
-    }
-
-    patchGatewayIdentify(platforms);
-
-    if (settings.store.logAppliedState) {
-        console.log("[CrimCord:platformSpoofer]", {
-            owner,
-            quota: owner ? "unlimited" : NON_OWNER_MAX_PLATFORMS,
-            activePlatforms: platforms
-        });
-    }
-}
-
 export default definePlugin({
     name: "PlatformSpoofer",
     description: "Spoof client platform targets (owner: all, non-owners: max 2).",
     authors: [{ name: "CrimCord", id: 1099030510484856842n }],
     settings,
 
-    start() {
-        applySpoofConfig();
-    },
-
-    stop() {
-        const socket = GatewaySocket?.getSocket?.();
-        if (socket && originalIdentify) {
-            socket.identify = originalIdentify;
-            originalIdentify = null;
+    patches: [{
+        find: "_doIdentify(){",
+        replacement: {
+            match: /(\[IDENTIFY\].*let.{0,5}=\{.*properties:)(.*),presence/,
+            replace: "$1{...$2,...$self.getProps()},presence"
         }
+    }],
+
+    getProps() {
+        const primary = parsePlatforms(settings.store.selectedPlatforms ?? "")[0] ?? "desktop-windows";
+        if (settings.store.logAppliedState) console.log("[CrimCord:platformSpoofer]", primary);
+        return mapPlatformToIdentifyProps(primary);
     }
 });
