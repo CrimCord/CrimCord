@@ -38,6 +38,7 @@ function rotate(id: number, index: number) {
                 wait = (e.body?.retry_after ?? 60) * 1000;
             }
         }
+        if (wait) await new Promise(r => setTimeout(r, wait));
         if (id === run) rotate(id, index);
     }, Math.max(5, settings.store.interval || 60) * 1000);
 }
